@@ -12,7 +12,7 @@ Checks what an agent reads and what it is about to do, and asks a human before r
 </div>
 
 > [!WARNING]
-> **Pre-release (`v20-rc2`).** Verification is not finished. Do not enable the hooks on a machine you depend on. See [docs/STATUS.md](docs/STATUS.md) (Korean).
+> **Pre-release (`v20-rc2`).** It passed the internal RED gate, but has not been verified in the real hook runner. Do not enable the hooks on a machine you depend on. See [docs/STATUS.md](docs/STATUS.md) (Korean).
 
 ## Why
 
@@ -130,6 +130,7 @@ In a minimal offline Linux sandbox, 267 of 275 unit tests passed, 2 were skipped
 - An `ask` protects only if the person declines an unsafe action.
 - A process with the same user permissions may try to tamper with local state. See the [threat model](docs/threat-model.md) (Korean).
 - The current hook format has not yet been verified in the real hook runner.
+- The audit meter drops a line, uncounted, if the log stays locked through all retries. A data directory on a network drive is not supported for measurement.
 - Model weights, third-party rule sets and evaluation data are not included.
 
 ## Project layout
