@@ -578,19 +578,62 @@ def _our_command(python: str = sys.executable) -> str:
     return f'"{python}" -m agentguard hook'
 
 
+def _launcher() -> str:
+    return str(Path(__file__).resolve().with_name("hook_main.py"))
+
+
 def hook_config(python: str = sys.executable) -> dict:
-    base = _our_command(python)
+    """셸을 거치지 않는 형태(command + args). Git Bash 없는 Windows의 PowerShell 해석 오류로 전부 막힌 사고(12/3) 뒤 바꿈."""
+    def h(ev: str) -> dict:
+        d = {"type": "command", "command": python, "args": [_launcher(), ev], "timeout": 15}
+        if audit_mode():
+            d["onFailure"] = "continue"  # 기록 전용은 훅이 실패해도 막지 않는다
+        return d
     return {
-        "PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": f"{base} pre", "timeout": 15}]}],
-        "SessionStart": [{"hooks": [{"type": "command", "command": f"{base} start", "timeout": 15}]}],
-        "UserPromptSubmit": [{"hooks": [{"type": "command", "command": f"{base} prompt", "timeout": 15}]}],
-        "PostToolUse": [{"matcher": "*",
-                         "hooks": [{"type": "command", "command": f"{base} post", "timeout": 15}]}],
+        "PreToolUse": [{"matcher": "*", "hooks": [h("pre")]}],
+        "SessionStart": [{"hooks": [h("start")]}],
+        "UserPromptSubmit": [{"hooks": [h("prompt")]}],
+        "PostToolUse": [{"matcher": "*", "hooks": [h("post")]}],
     }
+
+
+def preflight(cfg: dict) -> str:
+    """설정에 쓸 명령을 그대로(셸 없이) 다른 폴더에서 실행해 본다. 문제가 없으면 빈 글."""
+    import os
+    import subprocess
+    import tempfile
+    for event, groups in cfg.items():
+        h = groups[0]["hooks"][0]
+        with tempfile.TemporaryDirectory() as d:
+            payload = {"session_id": "preflight", "hook_event_name": event, "cwd": d, "tool_name": "Read", "permission_mode": "default",
+                       "tool_input": {"file_path": os.path.join(d, "readme.txt")}, "tool_response": "hello", "prompt": "hello", "source": "startup"}
+            env = {**os.environ, "AGENTGUARD_HOME": os.path.join(d, "home")}
+            if audit_mode():
+                env["AGENTGUARD_HOOK_MODE"] = "audit"
+            try:
+                r = subprocess.run([h["command"], *h["args"]], input=json.dumps(payload).encode(), capture_output=True, cwd=d, env=env, timeout=30)
+            except Exception as e:  # noqa: BLE001
+                return f"{event}: 실행하지 못함({type(e).__name__})"
+            out = r.stdout.decode("utf-8", "replace").strip()
+            if r.returncode != 0 or r.stderr.strip():
+                return f"{event}: 종료 코드 {r.returncode}, 오류 출력 {len(r.stderr)}바이트"
+            if out:
+                try:
+                    j = json.loads(out)
+                except ValueError:
+                    return f"{event}: JSON이 아닌 출력"
+                if j.get("decision") == "block" or (j.get("hookSpecificOutput") or {}).get("permissionDecision") in ("ask", "deny"):
+                    return f"{event}: 평범한 작업을 막음"
+                if audit_mode():
+                    return f"{event}: 기록 전용인데 출력이 있음"
+    return ""
 
 
 def _is_ours(h: dict) -> bool:
     cmd = str(h.get("command", ""))
+    a = h.get("args")
+    if isinstance(a, list) and len(a) == 2 and str(a[0]).replace("\\", "/").endswith("agentguard/hook_main.py") and a[1] in ("pre", "post", "prompt", "start"):
+        return True
     return cmd.endswith(("-m agentguard hook pre", "-m agentguard hook post", "-m agentguard hook prompt", "-m agentguard hook start"))
 
 
@@ -623,6 +666,9 @@ def install(settings_path: Path, apply: bool) -> str:
     cfg = hook_config()
     if not apply:
         return json.dumps({"hooks": cfg}, ensure_ascii=False, indent=2)
+    why = preflight(cfg)
+    if why:
+        return f"설치하지 않음(미리 실행해 보기 실패): {why}"
     data = _load(settings_path)
     if settings_path.exists():
         backup = settings_path.with_name(settings_path.name + ".agentguard.bak")

@@ -28,7 +28,8 @@ OK, PART, BAD, NA = "양호", "부분", "취약", "해당 없음"
 def _claude_hook_installed() -> bool:
     p = Path.home() / ".claude" / "settings.json"
     try:
-        return "agentguard hook" in p.read_text(encoding="utf-8")
+        t = p.read_text(encoding="utf-8")
+        return "agentguard hook" in t or "hook_main.py" in t
     except OSError:
         return False
 
