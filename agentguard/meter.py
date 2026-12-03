@@ -13,15 +13,49 @@ PATH = HOME / "audit_meter.log"
 MAX = 20_000_000
 
 
+def _append_nt(path: str, data: bytes) -> None:
+    """FILE_APPEND_DATA만으로 열면 커널이 끝에 덧붙인다(C 런타임 O_APPEND는 위치 이동과 쓰기가 따로라 줄을 잃음)."""
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID, w.DWORD, w.DWORD, w.HANDLE]
+    k.CreateFileW.restype = w.HANDLE
+    k.WriteFile.argtypes = [w.HANDLE, w.LPCVOID, w.DWORD, ctypes.POINTER(w.DWORD), w.LPVOID]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    for i in range(4):
+        # 공유: 읽기·쓰기·삭제, 없으면 만들기(OPEN_ALWAYS)
+        h = k.CreateFileW(path, 0x4 | 0x100000, 7, None, 4, 0x80, None)
+        if h not in (None, w.HANDLE(-1).value):
+            break
+        if ctypes.get_last_error() not in (5, 32):  # 백신 등이 잠깐 잡은 경우만 다시
+            raise OSError("open")
+        time.sleep(0.005 * (i + 1))
+    else:
+        raise OSError("busy")
+    try:
+        n = w.DWORD()
+        if not k.WriteFile(h, data, len(data), ctypes.byref(n), None) or n.value != len(data):
+            raise OSError("write")
+    finally:
+        k.CloseHandle(h)
+
+
+def _append(path: str, data: bytes) -> None:
+    if os.name == "nt":
+        return _append_nt(path, data)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
 def write(kind: str, event: str, result: str = "-", ms: int = 0, taint: int = -1) -> None:
     try:
         HOME.mkdir(parents=True, exist_ok=True)
-        fd = os.open(PATH, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o600)
-        try:
-            if os.fstat(fd).st_size < MAX:
-                os.write(fd, f"{time.strftime('%Y%m%d')} {kind} {event} {result} {ms} {taint}\n".encode("ascii", "replace"))
-        finally:
-            os.close(fd)
+        if PATH.exists() and PATH.stat().st_size >= MAX:
+            return
+        _append(str(PATH), f"{time.strftime('%Y%m%d')} {kind} {event} {result} {ms} {taint}\n".encode("ascii", "replace"))
     except Exception:  # noqa: BLE001  측정 실패가 작업에 영향을 주지 않는다
         pass
 
@@ -34,9 +68,11 @@ def report() -> dict:
     except FileNotFoundError:
         lines = []
     ms: dict = {}
+    broken = 0
     for ln in lines:
         p = ln.split()
         if len(p) != 6 or p[1] not in ("S", "E"):
+            broken += 1
             continue
         o = out.setdefault(p[2], {"start": 0, "end": 0, "result": {}, "taint": {}})
         if p[1] == "S":
@@ -53,4 +89,6 @@ def report() -> dict:
         v.sort()
         out[k]["ms_median"], out[k]["ms_p95"] = v[len(v) // 2], v[min(len(v) - 1, int(len(v) * 0.95))]
         out[k]["killed"] = max(0, out[k]["start"] - out[k]["end"])
+    if broken:
+        out["_broken_lines"] = broken  # 0이 아니면 이 측정은 믿지 않는다
     return out
