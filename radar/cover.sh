@@ -1,0 +1,1 @@
+B=$HOME/zeroh_box; D=/mnt/c/workspace/zeroh_defence; mkdir -p $B/out/in/radar; cp $D/radar/tests/*.json $B/out/in/radar/; cp $D/radar/cover.py $B/out/in/; PACK=$(readlink -f $B/cur_$1) $B/box.sh $B/venv/bin/python /out/in/cover.py $2

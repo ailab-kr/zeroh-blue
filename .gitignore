@@ -9,3 +9,10 @@ sysmon/bin/
 sysmon/*.zip
 *.log
 .env
+# 이 PC의 점검 결과·받은 목록·봉인 자료는 올리지 않는다
+posture/facts*.json
+posture/ledger*.json
+posture/osv/
+radar/cards/
+radar/tests/
+radar/held/

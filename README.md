@@ -2,7 +2,7 @@
 
 > 이 저장소는 **BLUE(방어) 팀**이 관리합니다. 공격 자료는 없으며, 공격 내용은 [zeroh-reports](https://github.com/ailab-kr/zeroh-reports)의 사후 보고로만 받습니다.
 > RED 팀은 이 저장소의 **태그된 배포본만** 설치해 블랙박스로 공격합니다.
-> - 시작: [docs/START-PC1-BLUE.md](docs/START-PC1-BLUE.md) · 현재 관문 통과판: **v18** (기준 v12.1, 기록은 zeroh-reports/gates)
+> - 시작: [docs/START-PC1-BLUE.md](docs/START-PC1-BLUE.md) · 최신 **v20-rc1**(관문 대기, 배포 금지) · 현황과 한계: [docs/STATUS.md](docs/STATUS.md) · PC 점검: [posture](posture/README.md)
 
 # AgentGuard
 

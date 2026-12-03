@@ -1,0 +1,1 @@
+B=$HOME/zeroh_box; N=$B/fz_$1_$(date +%H%M%S); mkdir $N; cp -r /mnt/c/workspace/zeroh_defence/$1/. $N/; cp /mnt/c/workspace/zeroh_defence/run/fuzz.py $B/out/in/; PACK=$N $B/box.sh $B/venv/bin/python /out/in/fuzz.py
