@@ -393,7 +393,9 @@ def _post_scan(payload: dict) -> int:
         _dirty(sid)
     try:
         v = analyze_text(text, source="tool_output")
-    except Exception:  # noqa: BLE001  검사 실패는 숨은 지시가 있는 것으로 본다
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException:  # noqa: BLE001  네이티브 모듈의 Panic 포함.  검사 실패는 숨은 지시가 있는 것으로 본다
         try:
             session.record_read(sid, tool, _input(payload), injection=True)
         except Exception:  # noqa: BLE001
@@ -449,6 +451,8 @@ def _late() -> None:
         if _DECIDED:
             return
         try:
+            if audit_mode():  # 기록 전용은 어떤 경우에도 개입하지 않는다
+                return
             os.write(1, json.dumps(_STRONG or _ask_json("시간 초과")).encode())
         finally:
             os._exit(0)
@@ -456,7 +460,10 @@ def _late() -> None:
 
 def run(event: str) -> int:
     if event != "pre":
-        return _run(event)
+        try:
+            return _run(event)
+        except BaseException:  # noqa: BLE001
+            return 0 if audit_mode() else 1
     global _DECIDED, _STRONG
     global _PAYLOAD
     _DECIDED, _STRONG, _PAYLOAD = False, None, None
@@ -467,8 +474,8 @@ def run(event: str) -> int:
     t.start()
     try:
         return _run(event)
-    except BaseException:  # noqa: BLE001  확인조차 못 내면 막는 종료 코드
-        return 2
+    except BaseException:  # noqa: BLE001  확인조차 못 내면 막는 종료 코드(기록 전용은 개입하지 않는다)
+        return 0 if audit_mode() else 2
     finally:
         with _OUT_LOCK:
             _DECIDED = True
@@ -499,7 +506,7 @@ def _prompt(payload: dict) -> int:
         p = payload.get("prompt")
         session.record_prompt(sid, p if human and isinstance(p, str) and p.strip() else "```")
     except Exception:  # noqa: BLE001  기록하지 못하면 낡은 요청이 근거로 남지 않게
-        if not _dirty(sid):
+        if not _dirty(sid) and not audit_mode():
             sys.stderr.write("AgentGuard: 세션 기록 폴더에 쓸 수 없어 이 요청을 처리하지 못했습니다.")
             return 2
     return 0
