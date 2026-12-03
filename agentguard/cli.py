@@ -333,6 +333,12 @@ def cmd_zone(a) -> int:
     return 0
 
 
+def cmd_meter(a) -> int:
+    from . import meter
+    print(json.dumps(meter.report(), ensure_ascii=False, indent=1))
+    return 0
+
+
 def _lowers_zone(path) -> bool:
     """접근 금지였던 폴더를 읽기 전용으로 낮추는가."""
     from . import zones
@@ -455,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--deny", action="store_true", help="접근 금지(기본: 읽기 전용)"); s.set_defaults(fn=cmd_zone)
     s = sub.add_parser("session", help="세션 오염 기록 정리"); s.add_argument("id", nargs="?"); s.add_argument("--all", action="store_true")
     s.set_defaults(fn=cmd_session)
+    sub.add_parser("meter", help="기록 전용 측정 결과(숫자만)").set_defaults(fn=cmd_meter)
     sub.add_parser("trust-start", help="의심 표시된 자동 지침 파일을 지금 내용으로 인정(사람이 터미널에서)").set_defaults(fn=cmd_trust_start)
     s = sub.add_parser("eval", help="평가 파이프라인(탐지율·오탐률, 기준선 대비 회귀 감시)")
     s.add_argument("--llm", action="store_true"); s.add_argument("--save-baseline", action="store_true"); s.set_defaults(fn=cmd_eval)

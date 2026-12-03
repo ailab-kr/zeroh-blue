@@ -253,6 +253,14 @@ def _pre(payload: dict) -> int:
         if tool not in _SAFE_ON_ERROR:
             taint_reason = ((taint_reason + " / ") if taint_reason else "") + f"AgentGuard 조종 경로 판정 오류({type(e).__name__}) — 직접 확인하세요"
     if audit_mode():
+        try:
+            from . import session as _ms
+            _METER["taint"] = _ms.load(payload.get("session_id")).get("taint", 0) if payload.get("session_id") else -1
+        except Exception:  # noqa: BLE001
+            pass
+        _METER["result"] = "deny" if v.action == "BLOCK" else "ask" if v.action != "ALLOW" or taint_reason else "allow"
+        if any(x in (taint_reason or "") for x in ("판정 오류", "판정 불가")):
+            _METER["result"] += "_error"
         if v.action != "ALLOW" or taint_reason:
             alert(v.action if v.action != "ALLOW" else "WARN", f"훅(감사 모드):{tool}", v.target[:160], v.findings,
                   {"taint": taint_reason} if taint_reason else None, quiet=True, toast_ok=False)
@@ -452,17 +460,44 @@ def _late() -> None:
             return
         try:
             if audit_mode():  # 기록 전용은 어떤 경우에도 개입하지 않는다
+                from . import meter
+                meter.write("E", "pre", "timeout", 11000)
                 return
             os.write(1, json.dumps(_STRONG or _ask_json("시간 초과")).encode())
         finally:
             os._exit(0)
 
 
+_METER = {"result": "ok", "taint": -1}
+
+
 def run(event: str) -> int:
+    """기록 전용이면 시작·끝을 숫자로 남긴다."""
+    import time
+    if not audit_mode():
+        return _run0(event)
+    from . import meter
+    t = time.monotonic()
+    _METER.update(result="ok", taint=-1)
+    meter.write("S", event)
+    try:
+        rc = _run0(event)
+        if rc:
+            _METER["result"] = "error"
+        return 0
+    except BaseException:  # noqa: BLE001
+        _METER["result"] = "error"
+        return 0
+    finally:
+        meter.write("E", event, _METER["result"], int((time.monotonic() - t) * 1000), _METER["taint"])
+
+
+def _run0(event: str) -> int:
     if event != "pre":
         try:
             return _run(event)
         except BaseException:  # noqa: BLE001
+            _METER["result"] = "error"
             return 0 if audit_mode() else 1
     global _DECIDED, _STRONG
     global _PAYLOAD
@@ -475,6 +510,7 @@ def run(event: str) -> int:
     try:
         return _run(event)
     except BaseException:  # noqa: BLE001  확인조차 못 내면 막는 종료 코드(기록 전용은 개입하지 않는다)
+        _METER["result"] = "error"
         return 0 if audit_mode() else 2
     finally:
         with _OUT_LOCK:
@@ -525,6 +561,7 @@ def _run(event: str) -> int:
         payload = _clean(payload)
         return _pre(payload) if event == "pre" else _prompt(payload) if event == "prompt" else _start(payload) if event == "start" else _post(payload)
     except Exception as e:  # noqa: BLE001  (import 오류 포함)
+        _METER["result"] = "error"
         tool = ""
         try:
             tool = json.loads(raw).get("tool_name", "")
