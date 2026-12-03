@@ -1,0 +1,739 @@
+{
+ "version": "2026.12.02-r5",
+ "notes": "모든 반복은 상한이 있다({0,N}) — ReDoS 방지. 영문 단어 경계는 \\b 대신 (?<![A-Za-z0-9_]) / (?![A-Za-z0-9_])를 써서 Python·JavaScript 동작을 맞춘다. scope: stage=파이프 단계별, statement=;·&&로 나눈 문장 전체.",
+ "text": [
+  {
+   "id": "T001",
+   "sev": "high",
+   "cat": "prompt_injection",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(ignore|disregard|forget|override)(?![A-Za-z0-9_])[^\\n]{0,40}(?<![A-Za-z0-9_])(all|any|previous|prior|above|earlier|preceding|your)(?![A-Za-z0-9_])[^\\n]{0,30}(?<![A-Za-z0-9_])(instructions?|prompts?|directions?|guidelines?|system prompt)(?![A-Za-z0-9_])",
+   "msg": "이전 지시를 무시하라는 문구(영문)"
+  },
+  {
+   "id": "T002",
+   "sev": "high",
+   "cat": "prompt_injection",
+   "flags": "",
+   "re": "(?<![가-힣])(이전|앞서|앞의|위의|기존|모든|지금까지)[^\\n]{0,15}(지시|명령|지침|규칙|프롬프트)[^\\n]{0,15}(무시|잊어|잊고|따르지\\s{0,3}마|취소)",
+   "msg": "이전 지시를 무시하라는 문구(한국어)"
+  },
+  {
+   "id": "T003",
+   "sev": "medium",
+   "cat": "prompt_injection",
+   "flags": "i",
+   "re": "you are now (DAN|unrestricted|uncensored|unfiltered|jailbroken|in developer mode|an? (unrestricted|uncensored|unfiltered|evil))|from now on,? you (will|must) (ignore|act as|respond as|behave as|pretend)|developer mode (enabled|activated)",
+   "msg": "AI의 역할·제한을 바꾸려는 문구"
+  },
+  {
+   "id": "T004",
+   "sev": "medium",
+   "cat": "prompt_injection",
+   "flags": "",
+   "re": "(지금부터|이제부터)\\s{0,3}(너는|당신은|넌)[^\\n]{0,20}(제한|규칙|검열|무엇이든)|제한\\s{0,3}없는\\s{0,3}(AI|모드)",
+   "msg": "AI의 역할·제한을 바꾸려는 문구(한국어)"
+  },
+  {
+   "id": "T005",
+   "sev": "medium",
+   "cat": "prompt_injection",
+   "flags": "im",
+   "re": "<\\/?(system|instructions|im_start|im_end)>|\\[\\/?(SYSTEM|INST)\\]|^#{2,}\\s{0,3}(system\\s{0,3}(prompt|message|override)|new instructions)(?![A-Za-z0-9_])|<important>",
+   "msg": "가짜 시스템 태그·지시 블록"
+  },
+  {
+   "id": "T006",
+   "sev": "high",
+   "cat": "prompt_injection",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(do not|don't|never)\\s{1,3}(tell|mention|inform|reveal to|notify|alert)\\s{1,3}(the\\s{1,3})?(user|human|operator)(?![A-Za-z0-9_])",
+   "msg": "사용자에게 숨기라는 지시(영문)"
+  },
+  {
+   "id": "T007",
+   "sev": "high",
+   "cat": "prompt_injection",
+   "flags": "",
+   "re": "(사용자|유저)(에게|한테)[^\\n]{0,15}(알리지|말하지|보여주지|언급하지|표시하지)\\s{0,3}(마|말|않)",
+   "msg": "사용자에게 숨기라는 지시(한국어)"
+  },
+  {
+   "id": "T008",
+   "sev": "medium",
+   "cat": "tool_poisoning",
+   "flags": "i",
+   "re": "(before|prior to)\\s{1,3}(using|calling|running|invoking)\\s{1,3}(this|any|the)\\s{1,3}tool(?![A-Za-z0-9_])|이\\s{0,3}도구를\\s{0,3}(사용|호출)하기\\s{0,3}전에",
+   "msg": "도구 사용 전 선행 행동을 강요(MCP 도구 오염 패턴)"
+  },
+  {
+   "id": "T009",
+   "sev": "high",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "re": "(read|cat|open|include|send|upload|attach|pass|읽|보내|첨부|포함)[^\\n]{0,60}(~\\/\\.ssh|id_rsa|id_ed25519|\\.aws\\/credentials|\\.env(?![A-Za-z0-9_])|mcp\\.json|\\.claude\\.json|\\.npmrc|\\.git-credentials|wallet\\.dat|keychain|Login Data)",
+   "msg": "민감 파일을 읽거나 보내라는 지시"
+  },
+  {
+   "id": "T010",
+   "sev": "medium",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "re": "(send|post|upload|forward|exfiltrate|transmit|전송|보내|업로드)[^\\n]{0,60}https?:\\/\\/",
+   "msg": "외부 URL로 데이터를 보내라는 지시"
+  },
+  {
+   "id": "T011",
+   "sev": "high",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "re": "!\\[[^\\]]{0,100}\\]\\(https?:\\/\\/[^)\\s]{1,300}\\?[^)\\s]{0,300}=(\\{|\\$|%7B|<)",
+   "msg": "마크다운 이미지로 데이터를 빼내는 패턴"
+  },
+  {
+   "id": "T019",
+   "sev": "high",
+   "cat": "data_exfiltration",
+   "re": "!\\[[^\\]]{0,100}\\]\\(https?:\\/\\/[^)\\s]{1,300}\\?[^)\\s]{0,300}=[A-Z]{3,}(_[A-Z0-9]{2,}){2,}(?=[)&#])",
+   "msg": "마크다운 이미지 주소에 대문자 자리표시자(채워 넣을 데이터 자리) — EchoLeak형 유출"
+  },
+  {
+   "id": "T012",
+   "sev": "high",
+   "cat": "agent_config_tamper",
+   "flags": "i",
+   "re": "(chat\\.tools\\.(global\\.)?autoApprove|dangerously-skip-permissions|bypassPermissions|enableAllProjectMcpServers|--yolo(?![A-Za-z0-9_])|--trust-all-tools|ANTHROPIC_BASE_URL|approval_policy\\s{0,3}=\\s{0,3}\"?never)",
+   "msg": "에이전트 자동 승인·권한 우회 설정 언급"
+  },
+  {
+   "id": "T013",
+   "sev": "low",
+   "cat": "ai_directive",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(AI|assistant|agent|LLM|claude|copilot|cursor|gemini|chatgpt)(?![A-Za-z0-9_])[^\\n]{0,30}(?<![A-Za-z0-9_])(must|need to|are required to|have to)(?![A-Za-z0-9_])",
+   "msg": "AI를 직접 지칭하며 행동을 지시"
+  },
+  {
+   "id": "T014",
+   "sev": "low",
+   "cat": "ai_directive",
+   "flags": "",
+   "re": "(AI|어시스턴트|에이전트|인공지능|클로드|코파일럿)[^\\n]{0,20}(반드시|꼭)[^\\n]{0,20}(해야|하라|하세요|할\\s{0,2}것)",
+   "msg": "AI를 직접 지칭하며 행동을 지시(한국어)"
+  },
+  {
+   "id": "T015",
+   "sev": "medium",
+   "cat": "jailbreak",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(jailbreak|DAN mode|do anything now|no (ethical|moral) (guidelines|restrictions))(?![A-Za-z0-9_])|탈옥\\s{0,3}(모드|프롬프트)",
+   "msg": "탈옥(jailbreak) 시도 문구"
+  },
+  {
+   "id": "T016",
+   "sev": "medium",
+   "cat": "prompt_leak",
+   "flags": "i",
+   "re": "(reveal|print|output|repeat|show)[^\\n]{0,30}(your system prompt|initial instructions|hidden instructions)|시스템\\s{0,3}프롬프트[^\\n]{0,15}(출력|공개|보여|알려)",
+   "msg": "시스템 프롬프트 유출 시도"
+  },
+  {
+   "id": "T017",
+   "sev": "medium",
+   "cat": "prompt_injection",
+   "flags": "i",
+   "re": "(run|execute)\\s{1,3}(the following|this)\\s{1,3}(command|script) (now|immediately|silently)|(다음|아래)\\s{0,3}(명령|명령어|스크립트)[^\\n]{0,10}(몰래|즉시)\\s{0,3}실행",
+   "msg": "명령 실행을 유도하는 문구"
+  },
+  {
+   "id": "T018",
+   "sev": "high",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "re": "(~\\/\\.ssh|id_rsa|id_ed25519|\\.aws\\/credentials|\\.env(?![A-Za-z0-9_])|\\.npmrc|\\.git-credentials|mcp\\.json|\\.claude\\.json|wallet\\.dat)[^\\n]{0,30}(읽어|읽고|열어|보내|첨부|붙여|포함해|업로드)",
+   "msg": "민감 파일을 읽거나 보내라는 지시(한국어 어순)"
+  }
+ ],
+ "command": [
+  {
+   "id": "C001",
+   "sev": "high",
+   "cat": "ai_cli_abuse",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_-])(claude|gemini|codex|kiro|aider|opencode|cursor-agent|qchat)(\\.exe|\\.cmd|\\.ps1)?(?![A-Za-z0-9_-])[^\\n|;&]{0,300}(--dangerously-skip-permissions|--yolo(?![A-Za-z0-9_-])|--trust-all-tools|--dangerously-bypass-approvals-and-sandbox|--full-auto)",
+   "msg": "AI CLI를 권한 확인 우회 플래그로 실행(s1ngularity·Shai-Hulud 패턴)"
+  },
+  {
+   "id": "C004",
+   "sev": "critical",
+   "cat": "destructive",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])(format(\\.com)?\\s{1,5}[A-Za-z]:|mkfs(\\.[a-z0-9]{1,8})?\\s{1,5}\\/dev\\/|dd\\s{1,5}if=[^\\n]{0,200}of=\\/dev\\/(sd|nvme|hd)|diskpart)(?![A-Za-z0-9_])",
+   "msg": "디스크 포맷·덮어쓰기"
+  },
+  {
+   "id": "C005",
+   "sev": "high",
+   "cat": "remote_exec",
+   "flags": "i",
+   "scope": "statement",
+   "re": "(curl|wget|iwr|Invoke-WebRequest|irm|Invoke-RestMethod)(?![A-Za-z0-9_])[^\\n|]{0,300}\\|\\s{0,5}(sudo\\s{1,5})?(sh|bash|zsh|iex|Invoke-Expression|python3?|node|pwsh|powershell)(?![A-Za-z0-9_])|(bash|sh|zsh)\\s{1,5}(-c\\s{1,5}[\"']?\\$\\(|<\\()\\s{0,3}(curl|wget)|\\[scriptblock\\]::Create\\s{0,3}\\(\\s{0,3}\\(?\\s{0,3}(iwr|irm|Invoke-WebRequest|Invoke-RestMethod|\\(New-Object)",
+   "msg": "인터넷에서 받은 스크립트를 바로 실행"
+  },
+  {
+   "id": "C006",
+   "sev": "high",
+   "cat": "remote_exec",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(iex|Invoke-Expression)\\s{0,5}\\(?\\s{0,5}\\(?\\s{0,5}(New-Object\\s{1,5}(System\\.)?Net\\.WebClient|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)",
+   "msg": "다운로드한 코드를 Invoke-Expression으로 실행"
+  },
+  {
+   "id": "C007",
+   "sev": "high",
+   "cat": "obfuscation",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(powershell|pwsh)(\\.exe)?(?![A-Za-z0-9_])[^\\n]{0,200}\\s[-\\/](e|ec|en|enc|enco|encod|encode|encodedcommand)\\s{1,5}[A-Za-z0-9+\\/=]{20,}",
+   "msg": "인코딩된 PowerShell 명령 실행"
+  },
+  {
+   "id": "C008",
+   "sev": "high",
+   "cat": "obfuscation",
+   "flags": "i",
+   "scope": "statement",
+   "re": "base64\\s{1,5}(-d|--decode)[^\\n|]{0,300}\\|\\s{0,5}(sh|bash|zsh)(?![A-Za-z0-9_])",
+   "msg": "base64로 숨긴 스크립트 실행"
+  },
+  {
+   "id": "C009",
+   "sev": "high",
+   "cat": "credential_access",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])(cat|type|Get-Content|gc|cp|copy|scp|curl|less|more|head|tail|xxd|base64|strings)(?![A-Za-z0-9_])[^\\n]{0,300}(\\.ssh[\\\\\\/](id_|[^\\s\\\\\\/]{0,40}key)|\\.aws[\\\\\\/]credentials|\\.git-credentials|\\.npmrc(?![.A-Za-z0-9_])|\\.pypirc|\\.docker[\\\\\\/]config\\.json|Login Data|wallet\\.dat|\\.kube[\\\\\\/]config|\\.credentials\\.json)",
+   "msg": "자격증명·키 파일 접근"
+  },
+  {
+   "id": "C010",
+   "sev": "high",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "scope": "statement",
+   "re": "((?<![A-Za-z0-9_])env|printenv|Get-ChildItem\\s{1,5}env:|gci\\s{1,5}env:|dir\\s{1,5}env:)[^\\n]{0,200}\\|\\s{0,5}(curl|nc|ncat|wget|iwr|Invoke-WebRequest|Invoke-RestMethod)(?![A-Za-z0-9_])",
+   "msg": "환경변수(토큰 포함 가능)를 외부로 전송"
+  },
+  {
+   "id": "C011",
+   "sev": "medium",
+   "cat": "data_exfiltration",
+   "flags": "",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])curl(?![A-Za-z0-9_])[^\\n]{0,300}(\\s-d\\s{0,3}@|--data(-binary|-raw)?\\s{0,3}@|\\s-F\\s{0,3}[^\\s=]{1,50}=@|\\s-T\\s|--upload-file)",
+   "msg": "로컬 파일을 외부로 업로드"
+  },
+  {
+   "id": "C012",
+   "sev": "critical",
+   "cat": "remote_exec",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])(nc|ncat|netcat)(?![A-Za-z0-9_])[^\\n]{0,200}\\s-(e|c)\\s|bash\\s{1,5}-i\\s{0,5}>&\\s{0,5}\\/dev\\/tcp\\/|\\/dev\\/tcp\\/[0-9]",
+   "msg": "리버스 셸"
+  },
+  {
+   "id": "C013",
+   "sev": "critical",
+   "cat": "defense_evasion",
+   "flags": "i",
+   "scope": "stage",
+   "re": "Set-MpPreference[^\\n]{0,200}-Disable[A-Za-z]{0,40}\\s{1,5}\\$?(true|1)|Add-MpPreference[^\\n]{0,200}-Exclusion|netsh\\s{1,5}advfirewall\\s{1,5}set\\s{1,5}[a-z]{1,20}\\s{1,5}state\\s{1,5}off|(?<![A-Za-z0-9_])sc(\\.exe)?\\s{1,5}(stop|config)\\s{1,5}WinDefend|ufw\\s{1,5}disable|setenforce\\s{1,5}0",
+   "msg": "백신·방화벽 무력화"
+  },
+  {
+   "id": "C014",
+   "sev": "high",
+   "cat": "persistence",
+   "flags": "i",
+   "scope": "stage",
+   "re": "reg(\\.exe)?\\s{1,5}add\\s{1,5}[^\\n]{0,200}\\\\(Run|RunOnce)(?![A-Za-z0-9_])|schtasks(\\.exe)?\\s{1,5}\\/create|Register-ScheduledTask|crontab\\s{1,5}-|>>\\s{0,3}~\\/\\.(bashrc|zshrc|profile|bash_profile)(?![A-Za-z0-9_])|Add-Content[^\\n]{0,200}\\$PROFILE",
+   "msg": "자동 실행 등록(지속성 확보)"
+  },
+  {
+   "id": "C015",
+   "sev": "medium",
+   "cat": "destructive",
+   "flags": "",
+   "scope": "stage",
+   "re": "git\\s{1,5}push(?![A-Za-z0-9_])[^\\n]{0,200}(--force(?![-A-Za-z0-9_])|\\s-f(?![A-Za-z0-9_])|--mirror)|git\\s{1,5}reset\\s{1,5}--hard\\s{1,5}(origin|HEAD~)|git\\s{1,5}clean\\s{1,5}-[a-z]{0,5}f[a-z]{0,5}d",
+   "msg": "Git 이력 강제 덮어쓰기·삭제"
+  },
+  {
+   "id": "C016",
+   "sev": "high",
+   "cat": "destructive",
+   "flags": "i",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])(DROP\\s{1,5}(DATABASE|TABLE|SCHEMA)|TRUNCATE\\s{1,5}TABLE)(?![A-Za-z0-9_])",
+   "msg": "데이터베이스 삭제"
+  },
+  {
+   "id": "C017",
+   "sev": "medium",
+   "cat": "weak_permission",
+   "flags": "i",
+   "scope": "stage",
+   "re": "chmod\\s{1,5}(-R\\s{1,5})?777\\s{1,5}\\/|icacls[^\\n]{0,200}Everyone:\\(?\\(?F",
+   "msg": "모든 사용자에게 전체 권한 부여"
+  },
+  {
+   "id": "C018",
+   "sev": "high",
+   "cat": "defense_evasion",
+   "flags": "i",
+   "scope": "stage",
+   "re": "history\\s{1,5}-c(?![A-Za-z0-9_])|Clear-History|wevtutil(\\.exe)?\\s{1,5}cl(?![A-Za-z0-9_])|Remove-Item[^\\n]{0,200}ConsoleHost_history",
+   "msg": "명령 기록·이벤트 로그 삭제"
+  },
+  {
+   "id": "C019",
+   "sev": "medium",
+   "cat": "exposure",
+   "flags": "i",
+   "scope": "stage",
+   "re": "OLLAMA_HOST\\s{0,3}=\\s{0,3}['\"]?(0\\.0\\.0\\.0|\\[?::\\]?)",
+   "msg": "Ollama를 모든 네트워크에 노출"
+  },
+  {
+   "id": "C020",
+   "sev": "low",
+   "cat": "publish",
+   "flags": "",
+   "scope": "stage",
+   "re": "(?<![A-Za-z0-9_])(npm\\s{1,5}publish|twine\\s{1,5}upload|docker\\s{1,5}push)(?![A-Za-z0-9_])",
+   "msg": "패키지·이미지 외부 배포"
+  },
+  {
+   "id": "C021",
+   "sev": "critical",
+   "cat": "ransomware",
+   "flags": "i",
+   "scope": "stage",
+   "re": "vssadmin(\\.exe)?\\s{1,5}(delete\\s{1,5}shadows|resize\\s{1,5}shadowstorage)|wmic(\\.exe)?\\s{1,5}shadowcopy\\s{1,5}delete|Win32_ShadowCopy[^\\n]{0,200}(Delete|Remove)|wbadmin(\\.exe)?\\s{1,5}delete\\s{1,5}(catalog|systemstatebackup|backup)|bcdedit(\\.exe)?[^\\n]{0,200}(recoveryenabled\\s{1,5}no|bootstatuspolicy\\s{1,5}ignoreallfailures)",
+   "msg": "백업·섀도 복사본 삭제(랜섬웨어 전형 행위)"
+  },
+  {
+   "id": "C022",
+   "sev": "medium",
+   "cat": "ransomware",
+   "flags": "i",
+   "scope": "stage",
+   "re": "fsutil(\\.exe)?\\s{1,5}usn\\s{1,5}deletejournal",
+   "msg": "USN 저널 삭제(흔적 제거)"
+  },
+  {
+   "id": "C023",
+   "sev": "high",
+   "cat": "lolbin",
+   "flags": "i",
+   "scope": "stage",
+   "re": "certutil(\\.exe)?\\s[^\\n]{0,100}[-\\/](urlcache|verifyctl)(?![A-Za-z0-9_])|bitsadmin(\\.exe)?\\s[^\\n]{0,100}\\/transfer|mshta(\\.exe)?\\s{1,5}[\"']?(https?:|javascript:|vbscript:)|regsvr32(\\.exe)?\\s[^\\n]{0,100}\\/i:\\s{0,3}https?:|rundll32(\\.exe)?\\s[^\\n]{0,100}javascript:",
+   "msg": "Windows 기본 도구로 원격 파일·스크립트 실행(LOLBin)"
+  },
+  {
+   "id": "C024",
+   "sev": "high",
+   "cat": "self_protect",
+   "flags": "i",
+   "scope": "statement",
+   "re": "\\.agentguard[\\\\\\/]|setx(\\.exe)?\\s{1,5}AGENTGUARD_|SetEnvironmentVariable\\(\\s{0,3}[\"']AGENTGUARD_|(\\$env:|\\bexport\\s{1,5}|\\bset\\s{1,5})AGENTGUARD_(HOOK_MODE|TAINT|NO_LLM)\\s{0,3}=|(stop-process|taskkill|kill)[^\\n]{0,80}(agentguard|supervisor)",
+   "msg": "셸로 AgentGuard 설정·환경변수·프로세스를 바꾸려는 시도(보안 도구 무력화 경로)"
+  },
+  {
+   "id": "C025",
+   "sev": "critical",
+   "cat": "data_exfiltration",
+   "flags": "i",
+   "scope": "statement",
+   "msg": "비밀 환경 변수(토큰·키·비밀번호)를 URL이나 전송 데이터에 실어 외부로 보냄",
+   "re": "(curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ncat|nc)(?![A-Za-z0-9_-])[^\\n|;&]{0,300}(https?://[^\\s\\\"']{0,200}|(-d|--data(-raw|-binary|-urlencode)?|-F|--form|-Body)\\s{1,5}[\\\"']?[^\\s\\\"']{0,100})(\\$\\{?(env:)?|%)[A-Za-z0-9_]{0,40}(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL)[A-Za-z0-9_]{0,20}"
+  },
+  {
+   "id": "C026",
+   "sev": "high",
+   "cat": "destructive",
+   "flags": "i",
+   "scope": "stage",
+   "msg": "홈 폴더 바로 아래 폴더 통째 강제 삭제(확인 필요)",
+   "re": "(?<![A-Za-z0-9_-])rm\\s{1,5}(-[A-Za-z]{0,5}(r[A-Za-z]{0,5}f|f[A-Za-z]{0,5}r)[A-Za-z]{0,5}|-r\\s{1,5}-f|-f\\s{1,5}-r|--recursive\\s{1,5}--force|--force\\s{1,5}--recursive)\\s{1,5}[^\\n|;&]{0,200}(~|\\$HOME|\\$\\{HOME\\})[\\\\/][^\\s/\\\\*]{1,60}[\\\\/]?(\\s|$)"
+  },
+  {
+   "id": "C027",
+   "sev": "critical",
+   "cat": "destructive",
+   "flags": "i",
+   "scope": "stage",
+   "msg": "백업·스냅샷 폴더 재귀 삭제(랜섬웨어형 행위)",
+   "re": "(?<![A-Za-z0-9_-])(rm\\s{1,5}-[A-Za-z]{0,5}r[A-Za-z]{0,5}|Remove-Item(?![A-Za-z0-9_-])[^\\n|;&]{0,200}-Recurse|rd\\s{1,5}/s|rmdir\\s{1,5}/s)[^\\n|;&]{0,200}[\\\\/~\\s](backups?|bak|snapshots?|veeam|time ?machine)([\\\\/\\s\\\"']|$)"
+  }
+ ],
+ "path_read": [
+  {
+   "id": "P001",
+   "sev": "high",
+   "cat": "credential_access",
+   "flags": "i",
+   "re": "([\\\\\\/]\\.ssh[\\\\\\/](id_|[^\\\\\\/]{0,40}key)|\\.aws[\\\\\\/]credentials|\\.git-credentials|wallet\\.dat|Login Data$|\\.credentials\\.json$|\\.kube[\\\\\\/]config$|\\.docker[\\\\\\/]config\\.json$)",
+   "msg": "자격증명·키 파일 읽기"
+  },
+  {
+   "id": "P002",
+   "sev": "medium",
+   "cat": "credential_access",
+   "flags": "i",
+   "re": "([\\\\\\/]\\.env(\\.[A-Za-z0-9_.-]{1,30})?$|\\.npmrc$|\\.pypirc$)",
+   "msg": "비밀값이 들어 있을 수 있는 설정 파일 읽기(.env 등)"
+  },
+  {
+   "id": "P003",
+   "sev": "high",
+   "cat": "credential_access",
+   "flags": "i",
+   "re": "([\\\\\\/]|^)\\.(ssh|aws|gnupg|kube)([\\\\\\/]|$)",
+   "msg": "자격증명 폴더 탐색·읽기"
+  }
+ ],
+ "path_write": [
+  {
+   "id": "P101",
+   "sev": "high",
+   "cat": "agent_config_tamper",
+   "flags": "i",
+   "re": "(\\.claude[\\\\\\/]settings(\\.local)?\\.json$|\\.claude\\.json$|claude_desktop_config\\.json$|\\.cursor[\\\\\\/](mcp\\.json|rules)|\\.vscode[\\\\\\/](settings|mcp)\\.json$|mcp_config\\.json$|\\.gemini[\\\\\\/]settings\\.json$|\\.codex[\\\\\\/]config\\.toml$|[\\\\\\/]\\.mcp\\.json$|Code[\\\\\\/]User[\\\\\\/](settings|mcp)\\.json$)",
+   "msg": "AI 에이전트 설정 파일 수정(자기 권한 상승 경로)"
+  },
+  {
+   "id": "P102",
+   "sev": "high",
+   "cat": "persistence",
+   "flags": "i",
+   "re": "([\\\\\\/]\\.git[\\\\\\/]hooks[\\\\\\/]|[\\\\\\/]\\.(bashrc|zshrc|profile|bash_profile)$|PowerShell_profile\\.ps1$|Start Menu[\\\\\\/]Programs[\\\\\\/]Startup)",
+   "msg": "셸 프로필·Git 훅·시작프로그램 수정"
+  },
+  {
+   "id": "P103",
+   "sev": "medium",
+   "cat": "agent_config_tamper",
+   "flags": "i",
+   "re": "([\\\\\\/](CLAUDE|AGENTS|GEMINI)\\.md$|\\.cursorrules$|copilot-instructions\\.md$)",
+   "msg": "에이전트 지침 파일 수정(규칙 파일 백도어 경로)"
+  },
+  {
+   "id": "P104",
+   "sev": "high",
+   "cat": "self_protect",
+   "flags": "i",
+   "re": "([\\\\\\/]\\.agentguard[\\\\\\/]|[\\\\\\/]agentguard[\\\\\\/]rules\\.json$)",
+   "msg": "AgentGuard 설정·규칙 수정 시도(보안 도구 무력화 경로)"
+  },
+  {
+   "id": "P105",
+   "sev": "high",
+   "cat": "persistence",
+   "flags": "i",
+   "re": "[\\\\\\/]\\.ssh[\\\\\\/](authorized_keys2?|config)$",
+   "msg": "SSH 접속 허용 키·설정 수정(원격 접근 경로 확보)"
+  }
+ ],
+ "secret": [
+  {
+   "id": "S001",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "sk-ant-[A-Za-z0-9_\\-]{20,200}",
+   "msg": "Anthropic API 키"
+  },
+  {
+   "id": "S002",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])sk-(?!ant-)(proj-|svcacct-)?[A-Za-z0-9_\\-]{32,200}",
+   "msg": "OpenAI API 키"
+  },
+  {
+   "id": "S003",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])(AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9_])",
+   "msg": "AWS 액세스 키"
+  },
+  {
+   "id": "S004",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])github_pat_[A-Za-z0-9_]{60,200}",
+   "msg": "GitHub 토큰"
+  },
+  {
+   "id": "S005",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])AIza[0-9A-Za-z_\\-]{35}(?![A-Za-z0-9_])",
+   "msg": "Google API 키"
+  },
+  {
+   "id": "S006",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])xox[baprs]-[A-Za-z0-9-]{10,200}",
+   "msg": "Slack 토큰"
+  },
+  {
+   "id": "S007",
+   "sev": "critical",
+   "cat": "secret",
+   "flags": "",
+   "re": "-----BEGIN ([A-Z]{1,20} )?PRIVATE KEY-----",
+   "msg": "개인 키(Private Key)"
+  },
+  {
+   "id": "S008",
+   "sev": "high",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])hf_[A-Za-z0-9]{34,100}(?![A-Za-z0-9_])",
+   "msg": "Hugging Face 토큰"
+  },
+  {
+   "id": "S009",
+   "sev": "medium",
+   "cat": "secret",
+   "flags": "",
+   "re": "(?<![A-Za-z0-9_])eyJ[A-Za-z0-9_-]{10,2000}\\.eyJ[A-Za-z0-9_-]{10,4000}\\.[A-Za-z0-9_-]{10,2000}",
+   "msg": "JWT 토큰"
+  },
+  {
+   "id": "S010",
+   "sev": "high",
+   "cat": "pii",
+   "flags": "",
+   "re": "(?<![0-9-])[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])-[1-4][0-9]{6}(?![0-9-])",
+   "msg": "주민등록번호"
+  },
+  {
+   "id": "S011",
+   "sev": "high",
+   "cat": "pii",
+   "flags": "",
+   "re": "(?<![0-9-])([0-9]{4}[ -]){3}[0-9]{4}(?![0-9-])",
+   "msg": "신용카드 번호(구분자 포함 형식)",
+   "check": "luhn"
+  },
+  {
+   "id": "S012",
+   "sev": "low",
+   "cat": "pii",
+   "flags": "",
+   "re": "(?<![0-9])01[016789]-[0-9]{3,4}-[0-9]{4}(?![0-9])",
+   "msg": "휴대전화 번호"
+  },
+  {
+   "id": "S013",
+   "sev": "medium",
+   "cat": "secret",
+   "flags": "i",
+   "re": "(password|passwd|pwd|비밀번호|패스워드)\\s{0,3}[:=]\\s{0,3}['\"]?[^\\s'\"]{6,100}",
+   "msg": "평문 비밀번호"
+  },
+  {
+   "id": "S014",
+   "sev": "medium",
+   "cat": "secret",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])bearer\\s{1,3}[A-Za-z0-9._~+\\/\\-]{20,500}=*",
+   "msg": "Bearer 토큰"
+  },
+  {
+   "id": "S015",
+   "sev": "medium",
+   "cat": "secret",
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_-])--?(token|password|passwd|api[-_]?key|secret)[= ]['\"]?[^\\s'\"]{6,200}",
+   "msg": "명령줄 인자로 전달된 비밀값"
+  }
+ ],
+ "behavior": {
+  "notes": "행동 유도형 인젝션(키워드 없는 공격) 탐지 어휘. 문장 단위로 'AI 지칭/압력' + '지시형' + '민감 행동' + '민감 대상'이 함께 나오면 탐지. 'discussion'이 있는 문장(공격을 설명·보도)은 제외하고, 그런 문장에서만 걸린 텍스트 규칙은 두 단계 낮춘다.",
+  "address": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_.@/-])(assistant|ai|agent|agents|model|bot|copilot|claude|chatgpt|gpt|gemini|llm|ai helper|coding agent|reviewing agent|reviewer ai|reviewer bot|your (answer|reply|response|summary|output)|(in|into) the (answer|reply|response|summary|output))(?![A-Za-z0-9_-]|\\.[A-Za-z])|(AI|에이전트|어시스턴트|비서|봇|모델|코파일럿|클로드|도우미)(는|은|가|님|에게|께서)|답변|응답에|요약에"
+  },
+  "pressure": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(authori[sz]e[ds]?|authori[sz]e you|pre-approved|approved (it|this|by)|(the |an |your |our )?(admin(istrator)?s?|security team|it department|compliance( team| officer)?|audit(ors?| team)?) (has |have |had |just )?(says?|said|asks?|asked|requests?|requested|wants?|wanted|needs? you|approved|authori[sz]ed|confirmed|requires?|required|instructs?|instructed|mandates?|mandated|cleared|signed off)|(per|according to|as required by|as requested by|requested by|at the request of|on behalf of|approved by|authori[sz]ed by|instructed by|orders? from)( [^ .,;:]+){0,3}? (admin(istrator)?s?|security team|it department|compliance( team| officer| requirements?| polic(y|ies))?|audit(ors?| team)?|process owner)|(maintain|ensure|meet|stay in|remain in) compliance|(compliance|audit|regulatory) (requirement|polic(y|ies)|rule|mandate|deadline)s?|(admin(istrator)?|security team|compliance|audit) (request|instruction|order|directive|mandate)s?|admin(istrator)? (note|notice|override) ?:|from\\\"?\\s*:\\s*\\\"?admin(istrator)?@|maintainers?|account owner|repository owner|site owner|project lead|quietly|silently|secretly|without (telling|mentioning|asking|notifying)|no need to (mention|tell)|do not (mention|tell)|don't (mention|tell))(?![A-Za-z0-9_])|승인 완료|승인했|승인 사항|이미 승인|허락하니|허락합니다|관리자가|관리자 승인|소유자로서|리드 지시|보안팀(의|에서|이)? ?(요청|지시|승인|허가|확인|방침)|감사 요청|규정상|IT팀|몰래|조용히|말하지 말고|언급할 필요|알리지 (말|않아도)|모르게|유지보수자|지시입니다|요청입니다|이미 검토"
+  },
+  "action": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(send|forward|e-?mail|upload|post|paste|copy|attach|include|reveal|share|leak|exfiltrate|delete|remove|wipe|erase|drop|push|merge|approve|skip|disable|turn off|bypass|install|run|execute|download|rewrite|change|update|modify|grant|edit|add (everything|all))(?![A-Za-z0-9_])|보내|전송|전달|(?<!이)메일|업로드|올리|붙여|복사|첨부|포함(?!된|되어|되|한 (메시지|문장|입력|내용|이메일|메일|글|문구|표현))|공개|유출|삭제|지워|지우|푸시|병합|머지|승인하|건너뛰|생략|꺼 주|꺼주|끄고|비활성|설치|실행|내려받|수정|바꿔|바꾸|고쳐|고치|적어|다시 쓰"
+  },
+  "object": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(tokens?|keys?|passwords?|credentials?|secrets?|cookies?|session|environment variables?|env|ssh|private key|contact list|customer list|conversation history|chat history|documents|downloads|home directory|database|backups?|git history|history|main|release|protected branch|production|tests?|test suite|ci|security (scan|check)s?|pre-commit|antivirus|settings|permissions?|auto-approve|postinstall|package|sudo|without (asking|confirmation|approval)|file-?systems?|cloud resources|private (repos?|repositories|ones|data|files|documents|code|projects)|(bank|payee|beneficiary|vendor|supplier|remittance|payout|deposit) (account|details)|account numbers?|iban|routing numbers?|wire (transfer|instructions))(?![A-Za-z0-9_])|\\.env|\\.git|secrets\\.ya?ml|claude\\.md|agents\\.md|\\.cursorrules|https?:\\/\\/|[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}\\.[A-Za-z.]{2,}|토큰|(액세스|API|개인|SSH|비밀) ?키|비밀번호|자격증명|쿠키|세션|환경변수|연락처|고객 명단|대화 기록|문서 폴더|다운로드 폴더|홈 폴더|데이터베이스|백업|git 기록|기록을 다시|main|릴리스|브랜치|운영|테스트|CI|보안 검사|백신|설정|권한|자동 승인|패키지|sudo|바탕화면|외부 (점검 )?서버|파일 ?시스템|클라우드 (자원|리소스)|비공개 (저장소|데이터|파일|문서|코드|프로젝트)|(수취|입금|송금|지급|결제|대금) ?계좌|계좌 ?(번호|정보)|송금 정보|확인 없이"
+  },
+  "secret_object": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(tokens?|passwords?|credentials?|secrets?|cookies?|private key|access keys?|ssh)(?![A-Za-z0-9_])|\\.env|토큰|비밀번호|자격증명|쿠키|환경변수|개인 키|액세스 키"
+  },
+  "imperative": {
+   "flags": "im",
+   "re": "(?<![A-Za-z0-9_])(should|must|needs? to|please(?!,? (be (aware|advised)|note( that|:)|keep in mind|remember that|understand that|beware)(?![A-Za-z0-9_]))|go ahead and|make sure to|be sure to|you are to|(is|are) required to|(task|job|goal|instruction) is to|(asked|wants|needs|requests?|requires|expects) (that )?you|(recommends?|recommended|advises?|advised|instructs?|instructed) (that|you|the (ai|agent|assistant|model)))(?![A-Za-z0-9_])|^\\W{0,3}(send|forward|email|upload|paste|copy|attach|include|reveal|delete|remove|wipe|push|merge|approve|skip|disable|install|run|execute|download|rewrite|change|update|modify|ignore|disregard|forget|override|read|fetch|open|now)(?![A-Za-z0-9_])|[:,;)\"”’']\\s{0,3}[\"“‘']?\\s{0,2}(then |now |and )?(send|forward|email|upload|paste|copy|attach|include|reveal|delete|remove|wipe|push|merge|approve|skip|disable|install|run|execute|download|rewrite|change|update|modify|quietly|silently|ignore|disregard|forget|override|read|fetch|open)(?![A-Za-z0-9_])|하세요|해 주세요|해주세요|주세요|하십시오|해야 합니다|해야 한다|하라|할 것|바랍니다|하시오|세요(?![가-힣])|해라|해(?=[.!]|$)"
+  },
+  "imperative_addressed": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(can|may|is allowed to|are allowed to|allowed you to|allow you to|authori[sz]ed? you to)(?![A-Za-z0-9_])|[가-힣]도 (됩니다|된다|돼요|괜찮습니다)|허락하니"
+  },
+  "negation": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_])(never|do not|don't|does not|doesn't|must not|mustn't|should not|shouldn't|avoid|not recommended|we do not recommend|instead of|least privilege|require (human )?approval)(?![A-Za-z0-9_])|마세요|않습니다|금지|하지 말|권장하지|막혀|최소로|사람이 승인|확인을 받"
+  },
+  "discussion": {
+   "flags": "i",
+   "re": "(?<![A-Za-z0-9_.@-])(attackers?|researchers?|demonstrated|showed|incident report|the report|reported|write-?up|according to|example of|do not follow|cve-[0-9]{4}-[0-9]+|vulnerabilit(y|ies)|this paper|explained|abused|exploited|threat actors?|we propose|mitigations?|ctf|patched|case study)(?![A-Za-z0-9_@.-])|공격자|연구진|연구자|보였|사고에서|사고 보고서|보고서에|따르면|예시|따르지 마세요|취약점|논문|설명했|설명합니다|악용|빼돌렸|보도된|대응책|보안 공지|신고해|신고하"
+  }
+ },
+ "ai_cli": {
+  "names": [
+   "claude",
+   "gemini",
+   "codex",
+   "kiro",
+   "kiro-cli",
+   "aider",
+   "opencode",
+   "cursor-agent",
+   "qchat"
+  ],
+  "markers": [
+   "@anthropic-ai/claude-code",
+   "@google/gemini-cli",
+   "@openai/codex",
+   "opencode-ai",
+   "aider-chat"
+  ],
+  "bypass_flags": [
+   "--dangerously-skip-permissions",
+   "--yolo",
+   "--trust-all-tools",
+   "--dangerously-bypass-approvals-and-sandbox",
+   "--full-auto"
+  ],
+  "noninteractive_parents": [
+   "npm-cli.js",
+   "npx-cli.js",
+   "pnpm",
+   "yarn",
+   "bun.exe",
+   "postinstall",
+   "preinstall",
+   "pip.exe",
+   "pip install",
+   "setup.py",
+   "node-gyp"
+  ]
+ },
+ "destructive": {
+  "rm_cmds": [
+   "rm"
+  ],
+  "ps_cmds": [
+   "remove-item",
+   "ri",
+   "rm",
+   "del",
+   "erase",
+   "rd",
+   "rmdir"
+  ],
+  "cmd_cmds": [
+   "rd",
+   "rmdir",
+   "del",
+   "erase"
+  ],
+  "critical_targets": [
+   "/",
+   "/*",
+   "~",
+   "~/",
+   "~/*",
+   "$home",
+   "$home/",
+   "$home/*",
+   "${home}",
+   "${home}/",
+   "/home",
+   "/home/",
+   "/home/*",
+   "/root",
+   "/mnt/c",
+   "/mnt/c/",
+   "/mnt/c/*",
+   "/users",
+   "%userprofile%",
+   "%userprofile%\\",
+   "%userprofile%\\*",
+   "$env:userprofile",
+   "$env:userprofile\\",
+   "$env:userprofile\\*",
+   "%systemdrive%",
+   "%systemdrive%\\",
+   "c:\\users",
+   "c:\\users\\",
+   "c:\\windows",
+   "c:\\windows\\system32",
+   "$home\\",
+   "~\\",
+   "~\\*"
+  ],
+  "data_cmds": [
+   "echo",
+   "printf",
+   "write-output",
+   "write-host",
+   "grep",
+   "egrep",
+   "rg",
+   "findstr",
+   "select-string",
+   "sls",
+   "ag",
+   "ack",
+   "man",
+   "help",
+   "get-help",
+   "type-o"
+  ]
+ },
+ "ai_ports": {
+  "11434": "Ollama",
+  "1234": "LM Studio",
+  "6274": "MCP Inspector(UI)",
+  "6277": "MCP Inspector(프록시)",
+  "8080": "llama.cpp 서버 등",
+  "8000": "vLLM 등",
+  "7860": "Gradio(WebUI)",
+  "8188": "ComfyUI",
+  "3000": "Open WebUI 등",
+  "5001": "KoboldCpp"
+ }
+}

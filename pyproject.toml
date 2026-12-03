@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentguard"
+version = "0.3.0"
+description = "로컬 AI 에이전트·엔드포인트 보안: 프롬프트 인젝션·MCP 점검, 안티바이러스(YARA+Defender), 랜섬웨어 탐지, Sigma 기반 EDR"
+requires-python = ">=3.11"
+dependencies = ["psutil>=5.9", "yara-python>=4.5", "watchdog>=4", "pyyaml>=6"]
+
+[project.optional-dependencies]
+llm = ["torch", "transformers>=4.51"]
+web = ["pywin32", "websocket-client"]
+
+[project.scripts]
+agentguard = "agentguard.cli:main"
+
+[tool.setuptools]
+packages = ["agentguard"]
+
+[tool.setuptools.package-data]
+agentguard = ["rules.json", "data/*.json"]
