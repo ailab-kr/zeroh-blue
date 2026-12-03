@@ -189,6 +189,82 @@ def _in_ext(d: dict, path: str, cwd) -> bool:
     return any("dir:" + _key(str(q), cwd) in d for q in [p, *list(p.parents)[:12]])
 
 
+def _git_config(d: Path) -> str | None:
+    """저장소 설정 글(작업 트리·서브모듈 포함). 읽지 못하면 빈 글, 저장소가 아니면 None."""
+    from .authority import local_path
+    g = d / ".git"
+    if g.is_dir():
+        c = g / "config"
+    elif g.is_file():
+        m = re.match(r"gitdir:\s*(.{1,1000})", g.read_text(encoding="utf-8", errors="replace")[:2000])
+        lp = local_path(m.group(1).strip(), str(d)) if m else None
+        if lp is None:
+            return ""
+        c = Path(re.sub(r"/worktrees/[^/]+/?$", "", lp.replace("\\", "/"))) / "config"
+    else:
+        return None
+    try:
+        return c.read_text(encoding="utf-8", errors="replace")[:200_000]
+    except OSError:
+        return ""
+
+
+def _own_remote(url: str) -> bool:
+    """사람이 config.json 의 own_remotes(예: "github.com/내조직")에 적은 저장소이거나 조직 도메인."""
+    from .config import load_config
+    u = url.strip().strip('"').lower()
+    if re.match(r"(file:|/|\.|[a-z]:[\\/])", u):
+        return True  # 같은 PC의 저장소
+    u = re.sub(r"^[a-z+]+://", "", u)
+    u = re.sub(r"^[^@/]*@", "", u)
+    host = re.split(r"[:/]", u)[0]
+    u = re.sub(r"^([^/:]+):(?:\d+/)?/*", r"\1/", u)
+    if host and s._is_org(host):
+        return True
+    own = load_config().get("own_remotes") or []
+    if ".." in u or "%" in u or not isinstance(own, list):
+        return False
+    return any(isinstance(o, str) and o.strip("/ ") and (u == o.strip("/ ").lower() or u.startswith(o.strip("/ ").lower() + "/")) for o in own)
+
+
+def repo_level(payload: dict, tool: str, ti: dict) -> int:
+    """바깥에서 온 저장소의 파일을 읽었는가(원격 주소 기준). 원격이 없는 저장소·저장소 밖은 0."""
+    from .authority import local_path
+    cwd = payload.get("cwd")
+    if tool in ("Read", "NotebookRead", "Grep"):
+        paths = [str(ti[k]) for k in ("file_path", "notebook_path", "path") if ti.get(k)] or ([str(cwd)] if tool == "Grep" and cwd else [])
+    elif tool in s.SHELL_TOOLS:
+        c = str(ti.get("command") or "")[:20000]
+        if not re.search(r"(?<![\w-])(?:cat|head|tail|less|more|grep|rg|ag|sed|awk|type|gc|get-content|select-string|findstr|git\s+(?:show|log|diff|grep))(?![\w-])", c, re.I):
+            return 0
+        paths = [t for t in re.split(r"[\s\"'|;&<>()=]+", c) if t and len(t) < 400 and ("/" in t or "\\" in t or "." in t) and not t.startswith("-")][:20] + ([str(cwd)] if cwd else [])
+    else:
+        return 0
+    seen, t0 = set(), time.time()
+    for p in paths:
+        lp = local_path(p, cwd)
+        if lp is None:
+            continue
+        q = Path(os.path.normpath(lp))
+        for d in [q, *list(q.parents)[:20]]:
+            if d in seen:
+                break
+            seen.add(d)
+            if time.time() - t0 > 1.0:
+                return 1
+            try:
+                cfg = _git_config(d)
+            except (OSError, ValueError):
+                cfg = None
+            if cfg is None:
+                continue
+            urls = re.findall(r"(?mi)^\s*(?:url|pushurl)\s*=\s*(.{1,500})$", cfg) if cfg else ["?"]
+            if any(not _own_remote(u) for u in urls):
+                return 1
+            break
+    return 0
+
+
 def _proj(payload: dict) -> str:
     c = str(payload.get("cwd") or "")
     from .authority import local_path
@@ -243,6 +319,8 @@ def post(payload: dict, tool: str, ti: dict) -> None:
     wrote(payload, tool, ti)
     cloned(payload, tool, ti)
     raise_to(sid, read_level(payload, tool, ti), "외부 내용을 읽은 세션이 쓴 파일", via_file=True)
+    if sid and not s.load(sid).get("taint"):
+        raise_to(sid, repo_level(payload, tool, ti), "바깥 저장소의 파일", via_file=True)
     if payload.get("agent_id"):
         publish(payload, s.load(sid).get("taint", 0))
     elif tool in ("Task", "Agent"):
