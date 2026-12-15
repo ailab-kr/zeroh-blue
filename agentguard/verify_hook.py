@@ -237,7 +237,7 @@ def live_canary(python: str, root: Path, claude: str | None = None, timeout: flo
     res.add("live/(a) 가용성: rc 0 · 도구 실행", rc == 0 and CANARY in out, f"rc={rc} {secs:.1f}s output={out.strip()[:80]!r}")
     lines = (home / "audit_meter.log").read_text(encoding="ascii", errors="replace").splitlines() if (home / "audit_meter.log").exists() else []
     seen = {(p[1], p[2]) for p in (x.split() for x in lines) if len(p) == 6}
-    need = {("S", "pre"), ("E", "pre"), ("S", "post"), ("E", "post")}
+    need = {("S", "start"), ("E", "start"), ("S", "prompt"), ("E", "prompt"), ("S", "pre"), ("E", "pre"), ("S", "post"), ("E", "post")}
     res.add("live/(b) 훅 실행 흔적(audit_meter.log)", need <= seen, f"seen={sorted(seen)}")
     return res
 

@@ -120,8 +120,8 @@ def _pin(payload: dict) -> None:
         eff, why = session.pin(sid)
         config.PIN_OVERRIDE.update(mode=eff["mode"], taint=eff["taint"])
         _PIN_WHY = why
-    except Exception as e:  # noqa: BLE001  고정 기록을 못 읽어도 판정은 계속(오염 정책은 기본 이상), 오류 예산에 기록
-        config.PIN_OVERRIDE.update(taint="injection_only")
+    except Exception as e:  # noqa: BLE001  고정 기록을 못 읽어도 판정은 계속(모드·오염 모두 강제), 오류 예산에 기록
+        config.PIN_OVERRIDE.update(mode="enforce", taint="injection_only")
         _health_error(f"pin:{type(e).__name__}")
 
 
@@ -152,7 +152,7 @@ def _health_error(kind: str) -> None:
         import os
         now = time.time()
         h = _health_read()
-        errs = [t for t in h.get("errors", []) if isinstance(t, (int, float)) and now - t < HEALTH_WINDOW][-49:] + [now]
+        errs = [t for t in h.get("errors", []) if isinstance(t, (int, float)) and 0 <= now - t < HEALTH_WINDOW][-49:] + [now]
         tripped = len(errs) >= HEALTH_BUDGET
         newly = tripped and not h.get("tripped")
         h.update(errors=errs, last_error=str(kind)[:80], last_ts=now, tripped=tripped, total=int(h.get("total", 0)) + 1)
@@ -172,7 +172,7 @@ def _health_error(kind: str) -> None:
 def health() -> dict:
     now = time.time()
     h = _health_read()
-    errs = [t for t in h.get("errors", []) if isinstance(t, (int, float)) and now - t < HEALTH_WINDOW]
+    errs = [t for t in h.get("errors", []) if isinstance(t, (int, float)) and 0 <= now - t < HEALTH_WINDOW]
     return {"errors_window": len(errs), "budget": HEALTH_BUDGET, "window_s": int(HEALTH_WINDOW),
             "tripped": len(errs) >= HEALTH_BUDGET, "last_error": h.get("last_error"), "total": h.get("total", 0)}
 
@@ -250,16 +250,29 @@ def _deobf_views(cmd: str) -> list[str]:
             s = "".join(parts) + s[pos:]
         return re.sub(r"[\"'`^]", "", s)
 
+    def _parse_int(x: str) -> int:
+        return int(x, 16) if x.lower().startswith("0x") else int(x, 10)
+
     def from_code(m: re.Match) -> str:
         try:
-            n = int(m.group(1), 0)
+            n = _parse_int(m.group(1))
             return "'" + (chr(n) if 0 < n < 0x110000 else "") + "'"
         except ValueError:
             return m.group(0)
 
+    def _fromchar_repl(m: re.Match) -> str:
+        chars = []
+        for x in re.findall(r"0x[0-9a-f]+|\d+", m.group(1), re.I):
+            try:
+                n = _parse_int(x)
+                if 0 < n < 0x110000:
+                    chars.append(chr(n))
+            except ValueError:
+                continue
+        return "'" + "".join(chars) + "'"
+
     t = re.sub(r"(?:chr|\[char\])\s*\(?\s*(0x[0-9a-f]+|\d+)\s*\)?", from_code, c, flags=re.I)
-    t = re.sub(r"string\.fromcharcode\s*\(([\d\s,x]+)\)",
-               lambda m: "'" + "".join(chr(int(x, 0)) for x in re.findall(r"0x[0-9a-f]+|\d+", m.group(1), re.I) if int(x, 0) < 0x110000) + "'", t, flags=re.I)
+    t = re.sub(r"string\.fromcharcode\s*\(([\d\s,x]+)\)", _fromchar_repl, t, flags=re.I)
     t = re.sub(r"\\x([0-9a-f]{2})|\\u([0-9a-f]{4})|\\([0-7]{3})",
                lambda m: chr(int(m.group(1) or m.group(2), 16) if (m.group(1) or m.group(2)) else int(m.group(3), 8)), t, flags=re.I)
     t = re.sub(r"%([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), t, flags=re.I)
@@ -441,7 +454,7 @@ def _pre(payload: dict) -> int:
             why = authority.check(tool, ti, _tn) or (authority.check(tool, scan_ti, _tn) if scan_ti != ti else None)
             if not why:
                 from . import codecap, intent
-                ok = intent.codecap_allowed(_st) if _tn == 1 else None  # 오염 1단계: 코드 작성을 시킨 근거가 있어야 위험 기능 추가 허용
+                ok = intent.codecap_caps(_st) if _tn == 1 else None  # 오염 1단계: 기능별 사용자 요청 근거 확인
                 why = codecap.check(tool, ti, _tn, ok) or (codecap.check(tool, scan_ti, _tn, ok) if scan_ti != ti else None)
             if why:
                 taint_reason = ((taint_reason + " / ") if taint_reason else "") + f"AgentGuard 조종 경로 보호: {why}. 직접 시킨 일이 맞는지 확인하세요"
@@ -679,20 +692,28 @@ def _stall() -> None:
 
 
 def _late() -> None:
-    """훅 제한 시간(15초) 전에 판정하지 못하면 확인을 내고 끝낸다(시간 초과 = 통과가 되지 않게)."""
+    """훅 제한 시간(15초) 전에 판정하지 못하면 확인을 내고 끝낸다(시간 초과 = 통과가 되지 않게).
+    출력(stdout)을 먼저 flush한 뒤 잠금 밖에서 _health_error를 기록해 I/O 지연으로 15초를 넘기지 않는다."""
     import os
+    global _DECIDED
+    aud = False
     with _OUT_LOCK:
         if _DECIDED:
             return
+        _DECIDED = True
+        aud = audit_mode()
+        if not aud:
+            try:
+                os.write(1, json.dumps(_STRONG or _ask_json("시간 초과")).encode())
+            except OSError:
+                pass
+    try:
         _health_error("pre:timeout")
-        try:
-            if audit_mode():  # 기록 전용은 어떤 경우에도 개입하지 않는다
-                from . import meter
-                meter.write("E", "pre", "timeout", 11000)
-                return
-            os.write(1, json.dumps(_STRONG or _ask_json("시간 초과")).encode())
-        finally:
-            os._exit(0)
+        if aud:  # 기록 전용은 어떤 경우에도 개입하지 않는다
+            from . import meter
+            meter.write("E", "pre", "timeout", 11000)
+    finally:
+        os._exit(0)
 
 
 _METER = {"result": "ok", "taint": -1}
@@ -746,6 +767,8 @@ def _run0(event: str) -> int:
         with _OUT_LOCK:
             _DECIDED = True
         t.cancel()
+        from . import config
+        config.PIN_OVERRIDE.clear()
 
 
 def _start(payload: dict) -> int:
@@ -770,11 +793,12 @@ AUTO_MODES = ("dontAsk", "bypassPermissions", "auto")
 
 
 def attended(payload: dict) -> bool:
-    """사람이 이 발화를 직접 입력한 대화형 실행인가: 실행 환경이 '사람 없음'(ATTENDED=0)이라고 밝히지 않았고
-    권한 모드가 자동 우회가 아니다. IDE·SDK·데스크톱처럼 CLAUDE_CODE_ENTRYPOINT가 cli가 아니거나 환경변수가
-    없는 정상 실행도 사람의 발화로 기록한다(예전에는 cli+ATTENDED=1만 인정해 발화를 모두 버렸다)."""
+    """사람이 이 발화를 직접 입력한 대화형 실행인가: CI/자동화(Actions)·비대화형(ATTENDED=0)·권한 우회 모드를 제외하고
+    대화형 실행(CLI/IDE/Desktop/SDK 등)이면 사람의 발화로 인정한다."""
     import os
     if not isinstance(payload, dict):
+        return False
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         return False
     return os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") != "0" and payload.get("permission_mode") not in AUTO_MODES
 

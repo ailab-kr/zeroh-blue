@@ -193,11 +193,12 @@ def log_event(event: dict) -> None:
         except Exception:  # noqa: BLE001
             pass
         _write_head(head)
-        try:  # 외부 앵커(상태 폴더 밖·시스템 로그·웹훅). 실패해도 기록은 이미 끝났다
-            from . import anchor
-            anchor.publish(head)
-        except Exception:  # noqa: BLE001
-            pass
+        head_snap = dict(head)
+    try:  # 외부 앵커(상태 폴더 밖·시스템 로그·웹훅)는 파일 잠금 밖에서 실행해 체인 갈라짐을 막는다
+        from . import anchor
+        anchor.publish(head_snap)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 HEAD_PATH = None  # 테스트에서 바꿀 수 있게 함수 안에서 계산

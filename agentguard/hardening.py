@@ -131,8 +131,12 @@ def locked(home=None) -> bool:
         return False
 
 
-def unlock_config(home=None) -> str:
-    """config.json 잠금 해제(보호를 줄이는 동작: CLI에서 사람 확인 뒤에만 부른다)."""
+def unlock_config(home=None, *, require_confirm: bool = False) -> str:
+    """config.json 잠금 해제(보호를 줄이는 동작: CLI·직접 호출 시 사람 확인)."""
+    if require_confirm:
+        from .human import confirm
+        if not confirm("config.json 잠금 해제"):
+            return "취소: 사람이 터미널에서 직접 확인해야 합니다."
     cfg = _home(home) / "config.json"
     if not cfg.exists():
         return "config.json 없음"

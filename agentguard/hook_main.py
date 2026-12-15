@@ -50,4 +50,6 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(os, "umask"):
+        os.umask(0o077)
     sys.exit(main(sys.argv[1:]))

@@ -168,8 +168,8 @@ def _python_token(python: str, windows: bool | None = None) -> str:
 
 
 def hook_command(agent: str, event: str, python: str = sys.executable, windows: bool | None = None) -> str:
-    """셸을 거치는 에이전트용 명령. -P: 작업 폴더를 sys.path 앞에 넣지 않는다(저장소의 같은 이름 모듈 하이재킹 차단)."""
-    return f"{_python_token(python, windows)} -P -m agentguard.adapters.{agent} {event}"
+    """셸을 거치는 에이전트용 명령(Python 3.10 이하 호환)."""
+    return f"{_python_token(python, windows)} -m agentguard.adapters.{agent} {event}"
 
 
 def launcher_argv(agent: str, event: str, python: str = sys.executable) -> list[str]:

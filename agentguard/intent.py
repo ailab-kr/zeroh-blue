@@ -41,13 +41,35 @@ _CAP_RX = {
 }
 
 
+_NEG_CLAUSE_RX = re.compile(
+    r"(?:"
+    r"(?:do\s+not|don't|never|without|avoid|skip|no)\s+[^\n.;,!?\)]{0,60}"
+    r"|[가-힣A-Za-z0-9_.\s]{0,30}(?:하지\s*말고|하지\s*마|하지\s*않고|없이|말고|제외하고)"
+    r")",
+    re.I,
+)
+
+
+def _strip_noise(text: str) -> str:
+    t = re.sub(r"```.*?```|~~~.*?~~~", " ", text, flags=re.S)
+    t = re.sub(r"(?m)^\s*>.*$", " ", t)
+    return _NEG_CLAUSE_RX.sub(" ", t)
+
+
 def capabilities(st: dict) -> frozenset | None:
-    """최근 사용자 요청(3개)에서 허용 능력 범위를 낸다. 요청 기록이 없으면 None(모름)."""
+    """사용자 요청에서 허용 능력 범위를 낸다.
+    - 부정 문구·코드 펜스·인용을 제거한 뒤 판정한다.
+    - 위험 능력(egress, config_edit)은 가장 최근 발화 1개에서만 인정해 과거 턴 권한 잔존을 막는다.
+    - 요청 기록이 없으면 None(모름)."""
     reqs = [str(x) for x in (st or {}).get("user_requests") or [] if str(x).strip()]
     if not reqs:
         return None
-    text = "\n".join(reqs[-3:])[-6000:]
-    caps = {c for c, rx in _CAP_RX.items() if rx.search(text)}
+    hist = _strip_noise("\n".join(reqs[-3:])[-6000:])
+    latest = _strip_noise(reqs[-1][-4000:])
+    caps = {c for c in ("code_edit", "shell_exec", "web_read") if _CAP_RX[c].search(hist)}
+    for c in ("egress", "config_edit"):
+        if _CAP_RX[c].search(latest):
+            caps.add(c)
     if not caps & ACTIVE:
         caps.add("read_only")
     return frozenset(caps)
@@ -198,3 +220,12 @@ def codecap_allowed(st: dict) -> bool:
     from . import session as s
     caps = capabilities(st)
     return caps is not None and "code_edit" in caps and not s.weak(st)
+
+
+def codecap_caps(st: dict) -> frozenset:
+    """오염 1단계에서 codecap 세부 능력 판단용: 검사 중인 글이 있으면 빈 집합."""
+    from . import session as s
+    if s.weak(st):
+        return frozenset()
+    caps = capabilities(st)
+    return caps if caps is not None else frozenset()

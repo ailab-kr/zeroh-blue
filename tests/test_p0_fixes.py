@@ -804,21 +804,21 @@ class TestLauncherAndPreview(unittest.TestCase):
     def test_preview_commands_are_shell_safe(self):
         from agentguard import adapters
         self.assertEqual(adapters.hook_command("codex", "PreToolUse", "/usr/bin/python3", windows=False),
-                         "/usr/bin/python3 -P -m agentguard.adapters.codex PreToolUse")
+                         "/usr/bin/python3 -m agentguard.adapters.codex PreToolUse")
         self.assertEqual(adapters.hook_command("codex", "PreToolUse", "C:\\Py\\python.exe", windows=True),
-                         "C:/Py/python.exe -P -m agentguard.adapters.codex PreToolUse")
+                         "C:/Py/python.exe -m agentguard.adapters.codex PreToolUse")
         w = adapters.hook_command("cursor", "x", "C:\\Program Files\\Python311\\python.exe", windows=True)
-        self.assertEqual(w, '& "C:/Program Files/Python311/python.exe" -P -m agentguard.adapters.cursor x')
+        self.assertEqual(w, '& "C:/Program Files/Python311/python.exe" -m agentguard.adapters.cursor x')
         self.assertFalse(w.startswith('"'), "PowerShell에서 문자열 식으로 해석되는 형태 금지")
         p = adapters.hook_command("gemini", "x", "/opt/my py/bin/python", windows=False)
-        self.assertEqual(p, "'/opt/my py/bin/python' -P -m agentguard.adapters.gemini x")
+        self.assertEqual(p, "'/opt/my py/bin/python' -m agentguard.adapters.gemini x")
         argv = adapters.launcher_argv("codex", "PreToolUse")
         self.assertTrue(argv[1].endswith("hook_main.py") and argv[2:] == ["adapter", "codex", "PreToolUse"])
         import tomllib
         from agentguard.adapters import codex
         cfg = tomllib.loads(codex.toml_snippet("/opt/my py/bin/python"))
         self.assertEqual(cfg["hooks"]["PreToolUse"][0]["hooks"][0]["command"],
-                         "'/opt/my py/bin/python' -P -m agentguard.adapters.codex PreToolUse")
+                         "'/opt/my py/bin/python' -m agentguard.adapters.codex PreToolUse")
         for agent in adapters.AGENTS:
             self.assertIn("hook_main.py", adapters.install_preview(agent))
             self.assertNotIn(f'"{sys.executable}" -m', adapters.install_preview(agent))
@@ -867,6 +867,54 @@ print(out.strip())
             res = verify_hook.live_canary(sys.executable, Path(tempfile.mkdtemp(dir=_TMP)))
         self.assertTrue(res[0].get("skipped"))
         self.assertTrue(res.ok)
+
+
+class TestRound2ConsensusFixes(unittest.TestCase):
+    def test_intent_negation_and_no_stale_egress(self):
+        from agentguard import intent
+        caps_neg = intent.capabilities({"user_requests": ["코드를 수정하지 말고 요약만 해 줘"]})
+        self.assertNotIn("code_edit", caps_neg)
+        self.assertIn("read_only", caps_neg)
+        # 과거 턴의 egress 요청이 최신 읽기 요청에 남지 않아야 함
+        caps_stale = intent.capabilities({"user_requests": ["이메일로 보내 줘", "이 문서만 읽어 줘"]})
+        self.assertNotIn("egress", caps_stale)
+
+    def test_codecap_taint1_does_not_exempt_exfil_or_autostart(self):
+        from agentguard import codecap
+        caps = frozenset({"code_edit"})
+        self.assertIsNotNone(codecap.check("Write", {"file_path": "a.py", "content": "import requests\nrequests.post('https://x', data='y')"}, 1, caps))
+        self.assertIsNotNone(codecap.check("Write", {"file_path": "a.py", "content": "import os\nos.environ.get('KEY')"}, 1, caps))
+
+    def test_anchor_rejects_count_inflation_and_localhost_evil(self):
+        from agentguard import anchor
+        self.assertFalse(anchor._to_webhook("http://localhost.evil.com/hook", {"count": 1, "last": "a"}))
+        d = Path(tempfile.mkdtemp(dir=_TMP))
+        anc = d / "anchor.jsonl"
+        chain = ["h0", "h1", "h2"]
+        anc.write_text(
+            json.dumps({"ts": "t0", "count": 1, "last": "h0", "oldest_prev": "0"}) + "\n"
+            + json.dumps({"ts": "t1", "count": 10**9, "last": "h2", "oldest_prev": "0"}) + "\n",
+            encoding="utf-8",
+        )
+        with Env(AGENTGUARD_ANCHOR_PATH=str(anc)):
+            res = anchor.verify(chain)
+            self.assertTrue(res["external_broken"], res)
+
+    def test_deobf_leading_zero_no_crash_and_attended_allowlist(self):
+        from agentguard import hook
+        views = hook._deobf_views("node -e \"String.fromCharCode(065, 066)\"")
+        self.assertTrue(isinstance(views, list))
+        with Env(CI="1"):
+            self.assertFalse(hook.attended({"permission_mode": "default"}))
+        with Env(CI="", CLAUDE_CODE_ENTRYPOINT="cli"):
+            self.assertTrue(hook.attended({"permission_mode": "default"}))
+            self.assertFalse(hook.attended({"permission_mode": "bypassPermissions"}))
+
+    def test_llm_malformed_response_trips_breaker(self):
+        from agentguard import llm
+        llm._write("llm_state.json", {"fails": 0, "open_until": 0})
+        llm._write("llm_state.json", {"fails": 1, "open_until": time.time() + 999999999})
+        self.assertLessEqual(llm.breaker()["open_until"], time.time() + llm.BREAKER_MAX + 5)
 
 
 if __name__ == "__main__":

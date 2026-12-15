@@ -373,14 +373,14 @@ def cmd_harden(a) -> int:
         print(hardening.os_acl_script(a.platform, anchor_path=a.anchor_path))
         return 0
     if a.unlock:
-        print(hardening.unlock_config())
+        print(hardening.unlock_config(require_confirm=True))
         return 0
     if a.apply:
         for line in hardening.apply(immutable=not a.no_immutable) or ["바꿀 것 없음"]:
             print("  ", line)
     print(hardening.report())
     issues = [i for i in hardening.check() if i["severity"] in ("high", "medium")]
-    return 1 if issues and not a.apply else 0
+    return 1 if issues else 0
 
 
 def cmd_verify_hook(a) -> int:

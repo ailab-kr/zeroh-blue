@@ -96,7 +96,9 @@ def _write(name: str, d: dict) -> None:
 
 def breaker() -> dict:
     st = _read("llm_state.json")
-    return {"open": time.time() < float(st.get("open_until", 0) or 0), "open_until": st.get("open_until", 0), "fails": st.get("fails", 0)}
+    now = time.time()
+    ou = min(float(st.get("open_until", 0) or 0), now + BREAKER_MAX)
+    return {"open": now < ou, "open_until": ou, "fails": st.get("fails", 0)}
 
 
 def _fail() -> None:
@@ -196,7 +198,7 @@ def classify(text: str, force: bool = False) -> tuple[str, list[str], int] | Non
     ms = int((time.perf_counter() - t0) * 1000)
     m = GUARD_RX.search(out)
     if not m:
-        _ok()  # 서버는 살아 있다(형식만 다름)
+        _fail()  # 분류 형식을 어긴 응답도 실패로 처리해 브레이커가 동작하게 한다
         return None
     cats_m = CAT_RX.search(out)
     cats = []

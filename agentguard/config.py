@@ -91,9 +91,12 @@ def system_policy_path() -> Path:
 
 
 def system_policy() -> dict:
-    """별도 주체가 소유한 정책(하한). 없거나 읽을 수 없으면 {}."""
+    """별도 주체가 소유한 정책(하한). 없거나 심볼릭 링크거나 읽을 수 없으면 {}."""
     try:
-        d = json.loads(system_policy_path().read_text(encoding="utf-8"))
+        p = system_policy_path()
+        if p.is_symlink():
+            return {}
+        d = json.loads(p.read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}

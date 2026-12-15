@@ -173,9 +173,12 @@ def _to_syslog(rec: dict) -> bool:
 
 
 def _to_webhook(url: str, rec: dict) -> bool:
+    import urllib.parse
     import urllib.request
-    if not url.lower().startswith(("https://", "http://127.0.0.1", "http://localhost")):
-        return False  # 평문 원격 전송은 하지 않는다
+    u = urllib.parse.urlsplit(url)
+    host = (u.hostname or "").lower()
+    if not (u.scheme == "https" or (u.scheme == "http" and host in ("127.0.0.1", "localhost", "::1"))):
+        return False  # 평문 원격 전송 및 localhost.evil.com 트릭 차단
     body = json.dumps({k: rec.get(k) for k in (*FIELDS, "sig")}).encode()  # 해시·개수만(내용 없음)
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "User-Agent": "agentguard-anchor"})
     try:
@@ -259,26 +262,34 @@ def verify(chain: list[str]) -> dict:
         return out
     key = hmac_key()
     if key:
+        unsigned = [r for r in recs if r.get("sig") is None]
         forged = [r for r in recs if sig_ok(r, key) is False]
-        if forged:
-            out["external_broken"].append(f"외부 앵커 서명 불일치 {len(forged)}건(위조 의심)")
-            recs = [r for r in recs if r not in forged]
+        if forged or unsigned:
+            if forged:
+                out["external_broken"].append(f"외부 앵커 서명 불일치 {len(forged)}건(위조 의심)")
+            if unsigned:
+                out["external_broken"].append(f"외부 앵커 서명 누락 {len(unsigned)}건(서명 다운그레이드 의심)")
+            recs = [r for r in recs if r not in forged and r not in unsigned]
             if not recs:
                 return out
     out["external_anchored"] = True
     counts = [r["count"] for r in recs]
     if any(b < a for a, b in zip(counts, counts[1:])):
         out["external_broken"].append("외부 앵커의 기록 개수가 줄어듦(되감기 의심)")
-    latest = max(recs, key=lambda r: r["count"])
     idx = {h: i for i, h in enumerate(chain)}
-    if latest["last"] not in idx:
-        out["external_broken"].append("외부 앵커의 마지막 해시가 로그에 없음(체인 재작성·끝부분 삭제 의심)")
+    # 가장 이른 체인 내 앵커를 기준으로 삼아 끝부분 인위적 count 부풀리기(10^9) 우회를 차단
+    anchor_in_chain = next((r for r in recs if r["last"] in idx), None)
+    latest = max(recs, key=lambda r: r["count"])
+    if anchor_in_chain is None or latest["last"] not in idx:
+        out["external_broken"].append("외부 앵커의 해시가 로그에 없음(체인 재작성·끝부분 삭제 의심)")
         return out
-    base = latest["count"] - idx[latest["last"]]
+    base = anchor_in_chain["count"] - idx[anchor_in_chain["last"]]
     mism = 0
     for r in recs:
         i = r["count"] - base
         if i < 0:
+            if r["count"] >= anchor_in_chain["count"]:
+                mism += 1
             continue  # 회전으로 정상 폐기된 앞부분
         if i >= len(chain) or chain[i] != r["last"]:
             mism += 1
