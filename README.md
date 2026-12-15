@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/banner.png" alt="ZERO H BLUE AgentGuard: an agent tool call passes through AgentGuard and is allowed, sent to a human, or denied" width="100%">
+
 # ZERO H BLUE · AgentGuard
 
 **Local-first security for AI agents on the PC.**

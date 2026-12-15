@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/banner.ko.png" alt="ZERO H BLUE AgentGuard: 에이전트의 도구 호출을 검사해 허용, 사람 확인, 거부로 판정합니다" width="100%">
+
 # ZERO H BLUE · AgentGuard
 
 **PC에서 일하는 AI 에이전트를 위한 로컬 보안 도구**
